@@ -1,0 +1,678 @@
+---
+author:  Daniel Claborne
+title:  Summary of Data Sources
+format:
+    html:
+        code-fold: true
+execute: 
+  warning: false
+  message: false
+jupyter: genai
+---
+
+```{python}
+import polars as pl
+import pickle
+import datetime
+import random
+
+from matplotlib_venn import venn2, venn3
+import matplotlib.pyplot as plt
+```
+
+```{python}
+# STITCH
+df_inf = pl.read_parquet("/qfs/projects/pisa/pisa/data/processed/STITCH/stitch-experimental_direct-experimental_transferred-2025-03-19:22:52.parquet")
+df_dir = pl.read_parquet("/qfs/projects/pisa/pisa/data/processed/STITCH/stitch-experimental-2025-02-21:13:39.parquet")
+
+# TTD
+smiles = pickle.load(open("/qfs/projects/pisa/pisa/data/processed/ttd-highstatus-smiles.p", "rb"))
+seqs = pickle.load(open("/qfs/projects/pisa/pisa/data/processed/ttd-highstatus-seqs.p", "rb"))
+
+ttd_df = pl.DataFrame(
+    {
+        "smiles": smiles,
+        "sequence": seqs
+    }
+)
+
+# DUD-E (Negatives)
+# dude_pairs = pl.read_csv("/qfs/projects/pisa/hard_negatives/data/decoy_data.csv")
+
+# OR 
+
+dude_pairs = pl.read_csv("/qfs/projects/pisa/pisa/data/processed/DUDE/pairs_with_canonical_smiles.csv")
+
+# Docking 
+docking_df = pl.read_csv("/qfs/projects/pisa/docking_negatives/non-binders_docking.csv")
+
+# MUV (additional docking)
+basepath = "/qfs/projects/pisa/hard_negatives/MUV_data/processed_decoys/"
+fnames = os.listdir(basepath)
+fnames = [el for el in fnames if el.endswith(".tsv")]
+
+muv_df = pl.read_csv(os.path.join(basepath, fnames[0]), separator="\t")
+
+for f in fnames:
+    tmp = pl.read_csv(os.path.join(basepath, f), separator="\t")
+    muv_df = pl.concat([muv_df, tmp])
+
+# Vivian's Negatives
+vivian_df = pl.read_parquet("/qfs/projects/pisa/pisa/data/processed/vivian_negatives/combined.csv")
+```
+
+```{python}
+#| label: Try to normalize all smiles strings to same canonicalization
+#| include: false
+#| eval: false
+
+from rdkit import Chem
+
+def convert_to_canonical(s):
+    mol = Chem.MolFromSmiles(s)
+    canonical_smiles = Chem.MolToSmiles(mol, canonical = True)
+
+    return canonical_smiles
+
+dude_pairs = dude_pairs.with_columns(
+    canonical_smiles = pl.col("SMILES").map_elements(convert_to_canonical)
+)
+
+df_dir = df_dir.with_columns(
+    canonical_smiles = pl.col("smiles").map_elements(convert_to_canonical)
+)
+
+df_inf = df_inf.with_columns(
+    canonical_smiles = pl.col("smiles").map_elements(convert_to_canonical)
+)
+
+ttd_df = ttd_df.with_columns(
+    canonical_smiles = pl.col("smiles").map_elements(convert_to_canonical)
+)
+
+docking_df = docking_df.with_columns(
+    canonical_smiles = pl.col("SMILES").map_elements(convert_to_canonical)
+)
+
+muv_df = muv_df.with_columns(
+    canonical_smiles = pl.col("SMILES").map_elements(convert_to_canonical, return_dtype = pl.String)
+)
+
+vivian_df = vivian_df.with_columns(
+    canonical_smiles = pl.col("smiles").map_elements(convert_to_canonical, return_dtype = pl.String)
+)
+
+dude_pairs.write_csv("/qfs/projects/pisa/pisa/data/processed/DUDE/pairs_with_canonical_smiles.csv")
+df_dir.write_parquet("/qfs/projects/pisa/pisa/data/processed/STITCH/direct_pairs_with_canonical_smiles.parquet")
+df_inf.write_parquet("/qfs/projects/pisa/pisa/data/processed/STITCH/inferred_pairs_with_canonical_smiles.parquet")
+ttd_df.write_csv("/qfs/projects/pisa/pisa/data/processed/TTD/ttd_pairs_with_canonical_smiles.csv")
+docking_df.write_parquet("/qfs/projects/pisa/pisa/data/processed/docking/docking_pairs_with_canonical_smiles.parquet")
+muv_df.write_csv("/qfs/projects/pisa/pisa/data/processed/MUV/muv_pairs_with_canonical_smiles.csv")
+vivian_df.write_parquet("/qfs/projects/pisa/pisa/data/processed/vivian_negatives/vivian_pairs_with_canonical_smiles.parquet")
+```
+
+```{python}
+#| label: normalize names and add data source
+
+# reload data
+dude_pairs = pl.read_csv("/qfs/projects/pisa/pisa/data/processed/DUDE/pairs_with_canonical_smiles.csv")
+df_dir = pl.read_parquet("/qfs/projects/pisa/pisa/data/processed/STITCH/direct_pairs_with_canonical_smiles.parquet")
+df_inf = pl.read_parquet("/qfs/projects/pisa/pisa/data/processed/STITCH/inferred_pairs_with_canonical_smiles.parquet")
+ttd_df = pl.read_csv("/qfs/projects/pisa/pisa/data/processed/TTD/ttd_pairs_with_canonical_smiles.csv")
+docking_df = pl.read_parquet("/qfs/projects/pisa/pisa/data/processed/docking/docking_pairs_with_canonical_smiles.parquet")
+muv_df = pl.read_csv("/qfs/projects/pisa/pisa/data/processed/MUV/muv_pairs_with_canonical_smiles.csv")
+vivian_df = pl.read_parquet("/qfs/projects/pisa/pisa/data/processed/vivian_negatives/vivian_pairs_with_canonical_smiles.parquet")
+
+dude_pairs = dude_pairs.with_columns(
+    smiles = pl.col("canonical_smiles"),
+    sequence = pl.col("PDB sequence"),
+    data_src = pl.lit("DUD-E"),
+    target_type = pl.lit("Negative")
+)
+
+docking_df = docking_df.with_columns(
+    smiles = pl.col("canonical_smiles"),
+    data_src = pl.lit("Docking"),
+    target_type = pl.lit("Negative")
+)
+
+ttd_df = ttd_df.with_columns(
+    smiles = pl.col("canonical_smiles"),
+    data_src = pl.lit("TTD"),
+    target_type = pl.lit("Positive")
+)
+
+stitch_pairs = pl.concat(
+    [
+        df_inf.select(["canonical_smiles", "sequence"]).with_columns(
+            data_src = pl.lit("STITCH (Inferred)"),
+            smiles = pl.col("canonical_smiles")
+        ),
+        df_dir.select(["canonical_smiles", "sequence"]).with_columns(
+            data_src = pl.lit("STITCH (Direct)"),
+            smiles = pl.col("canonical_smiles")
+        )
+    ]
+).with_columns(target_type = pl.lit("Positive"))
+
+muv_df = muv_df.with_columns(
+    smiles = pl.col("canonical_smiles"),
+    sequence = pl.col("Sequence"),
+    data_src = pl.lit("MUV"),
+    target_type = pl.lit("Negative")
+)
+
+vivian_df = vivian_df.with_columns(
+    smiles = pl.col("canonical_smiles"),
+    sequence = pl.col("sequence"),
+    data_src = pl.lit("Vivian"),
+    target_type = pl.lit("Negative")
+)
+
+concat_cols = ['smiles', 'sequence', 'data_src', 'target_type']
+
+full_df = pl.concat(
+    [
+        dude_pairs.select(concat_cols),
+        docking_df.select(concat_cols),
+        ttd_df.select(concat_cols),
+        stitch_pairs.select(concat_cols),
+        muv_df.select(concat_cols)
+    ]
+)
+
+full_df = full_df.unique(['smiles', 'sequence'])
+```
+
+```{python}
+#| label: write out the full training dataframe
+thetime = datetime.datetime.now().strftime("%Y-%m-%d")
+out_path = f"/qfs/projects/pisa/pisa/data/processed/training/train_df_full_{thetime}.parquet"
+full_df.write_parquet(out_path)
+
+full_df = pl.read_parquet("/qfs/projects/pisa/pisa/data/processed/training/train_df_full_2025-04-25.parquet")
+```
+
+# Scheme 2
+
+```{python}
+#| label:  scheme 2, keep splits unique, sample by size
+
+def split_scheme_2(full_df, prop = 0.1, step=0.01, seed=39201212014):
+    pl.set_random_seed(seed)
+
+    full_df = full_df.filter(pl.col("sequence").is_not_null(), pl.col("smiles").is_not_null())
+
+    seq_counts = full_df.group_by("sequence").len().sort("len", descending = True)
+    smiles_counts = full_df.group_by("smiles").len().sort("len", descending = True)
+
+    unique_seqs = full_df['sequence'].unique().shape[0]
+    seq_items = full_df['sequence'].unique().sample(max(int(unique_seqs * step), 1))
+
+    unique_smiles = full_df['smiles'].unique().shape[0]
+    smiles_items = full_df['smiles'].unique().sample(max(int(unique_smiles * step), 1))
+
+    full_df.filter(pl.col("sequence").is_in(seq_items), pl.col("smiles").is_in(smiles_items)).shape
+
+    full_df.filter(pl.col("sequence").is_in(seq_items)).shape
+
+    test_df = full_df.clear()
+    train_df = full_df.clone()
+
+    which_modality = 1
+
+    while test_df.shape[0] < full_df.shape[0] * prop:
+        print(f"current rows: {test_df.shape[0]}")
+        if which_modality == 1:
+            # smiles_counts = full_df.group_by("smiles").len().sort("len", descending = True)
+            colname = "smiles"
+        else:
+            # seq_counts = full_df.group_by("sequence").len().sort("len", descending = True)
+            colname = "sequence"
+
+        which_modality *= -1
+
+        """
+        We sample small (less than 10%) bits from each group, since we want to sample by group from both the view of the sequences and the compounds.  For small groups, we sample from them with probability proportional to how much smaller than 1 the sampling proportion is for that group.    
+        """
+
+        n_unique = train_df[colname].unique().shape[0]
+        items = train_df[colname].unique().sample(max(int(n_unique * step), 1))
+
+        cur_df = train_df.filter(
+            pl.col(colname).is_in(items)
+        )
+
+        test_df = pl.concat([test_df, cur_df])
+        test_df = test_df.unique()
+
+        train_df = train_df.join(
+            cur_df,
+            how = "anti",
+            on = colname
+        )
+
+    return train_df, test_df
+```
+
+```{python}
+train_df, test_df = split_scheme_2(full_df, prop = 0.1, step=0.005)
+test_df, valid_df = split_scheme_2(test_df, prop = 0.5, step=0.05)
+```
+
+```{python}
+thetime = datetime.datetime.now().strftime("%Y-%m-%d")
+
+out_dir = f"/qfs/projects/pisa/pisa/data/processed/training/scheme2_{thetime}"
+os.makedirs(out_dir, exist_ok=True)
+
+test_df.write_parquet(os.path.join(out_dir, "test.parquet"))
+valid_df.write_parquet(os.path.join(out_dir, "valid.parquet"))
+train_df.write_parquet(os.path.join(out_dir, "train.parquet"))
+```
+
+```{python}
+#| label: truncate to short sequences and compounds
+
+train_df = pl.read_parquet(os.path.join("/qfs/projects/pisa/pisa/data/processed/training/scheme2_2025-05-28/train.parquet"))
+test_df = pl.read_parquet(os.path.join("/qfs/projects/pisa/pisa/data/processed/training/scheme2_2025-05-28/test.parquet"))
+valid_df = pl.read_parquet(os.path.join("/qfs/projects/pisa/pisa/data/processed/training/scheme2_2025-05-28/valid.parquet"))
+
+def short_seqs(df, maxlen = 1024):
+    df = (
+        df
+        .with_columns(
+            len = pl.col('sequence').map_elements(len, return_dtype = pl.Int64)
+        )
+        .filter(
+            pl.col("len") <= maxlen
+        )
+        .drop('len')
+    )
+
+    return df
+
+from transformers import AutoTokenizer
+
+# tokenize and filter long chemical sequences
+chem_tokenizer = AutoTokenizer.from_pretrained("seyonec/ChemBERTa-zinc-base-v1")
+
+## short SMILES for each
+all_smiles = train_df['smiles'].to_list()
+tokens_out = chem_tokenizer(all_smiles)
+kp_inds = [True if len(el) <= 512 else False for i, el in enumerate(tokens_out['input_ids'])]
+train_df = train_df.filter(kp_inds)
+
+all_smiles_valid = valid_df['smiles'].to_list()
+tokens_out_valid = chem_tokenizer(all_smiles_valid)
+kp_inds_valid = [True if len(el) <= 512 else False for i, el in enumerate(tokens_out_valid['input_ids'])]
+valid_df = valid_df.filter(kp_inds_valid)
+
+all_smiles_test = test_df['smiles'].to_list()
+tokens_out_test = chem_tokenizer(all_smiles_test)
+kp_inds_test = [True if len(el) <= 512 else False for i, el in enumerate(tokens_out_test['input_ids'])]
+test_df = test_df.filter(kp_inds_test)
+
+train_df.write_parquet(os.path.join("/qfs/projects/pisa/pisa/data/processed/training/scheme2_2025-05-28/train.parquet"))
+
+train_df = short_seqs(train_df)
+test_df = short_seqs(test_df)
+valid_df = short_seqs(valid_df)
+```
+
+```{python}
+#| label: Jun 10, 2025.  Add MUV df to train and test datasets
+
+muv_df = muv_df.select(concat_cols)
+
+train_muv, test_muv = split_scheme_2(muv_df, prop = 0.1, step=0.005)
+test_muv, valid_muv = split_scheme_2(test_muv, prop = 0.5, step=0.05)
+
+# truncate to small smiles
+# train
+all_smiles = train_muv['smiles'].to_list()
+tokens_out = chem_tokenizer(all_smiles)
+kp_inds = [True if len(el) <= 512 else False for i, el in enumerate(tokens_out['input_ids'])]
+train_muv = train_muv.filter(kp_inds)
+
+# test
+all_smiles_test = test_muv['smiles'].to_list()
+tokens_out_test = chem_tokenizer(all_smiles_test)
+kp_inds_test = [True if len(el) <= 512 else False for i, el in enumerate(tokens_out_test['input_ids'])]
+test_muv = test_muv.filter(kp_inds_test)
+
+# valid
+all_smiles_valid = valid_muv['smiles'].to_list()
+tokens_out_valid = chem_tokenizer(all_smiles_valid)
+kp_inds_valid = [True if len(el) <= 512 else False for i, el in enumerate(tokens_out_valid['input_ids'])]
+valid_muv = valid_muv.filter(kp_inds_valid)
+
+train_muv = short_seqs(train_muv)
+test_muv = short_seqs(test_muv)
+valid_muv = short_seqs(valid_muv)
+
+train_df = pl.read_parquet(os.path.join("/qfs/projects/pisa/pisa/data/processed/training/scheme2_2025-05-28/train.parquet"))
+test_df = pl.read_parquet(os.path.join("/qfs/projects/pisa/pisa/data/processed/training/scheme2_2025-05-28/test.parquet"))
+valid_df = pl.read_parquet(os.path.join("/qfs/projects/pisa/pisa/data/processed/training/scheme2_2025-05-28/valid.parquet"))
+
+train_df = pl.concat([train_df, train_muv])
+test_df = pl.concat([test_df, test_muv])
+valid_df = pl.concat([valid_df, valid_muv])
+
+thetime = datetime.datetime.now().strftime("%Y-%m-%d")
+
+out_dir = f"/qfs/projects/pisa/pisa/data/processed/training/scheme2_{thetime}"
+os.makedirs(out_dir, exist_ok=True)
+
+test_df.write_parquet(os.path.join(out_dir, "test.parquet"))
+valid_df.write_parquet(os.path.join(out_dir, "valid.parquet"))
+train_df.write_parquet(os.path.join(out_dir, "train.parquet"))
+
+```
+
+```{python}
+#| label: June 16, 2025.  Add first batch of data from Vivian to dataset
+
+vivian_df = vivian_df.select(concat_cols)
+
+train_viv, test_viv = split_scheme_2(vivian_df, prop = 0.1, step=0.005)
+test_viv, valid_viv = split_scheme_2(test_viv, prop = 0.5, step=0.05)
+
+# truncate to small smiles
+# train
+all_smiles = train_viv['smiles'].to_list()
+tokens_out = chem_tokenizer(all_smiles)
+kp_inds = [True if len(el) <= 512 else False for i, el in enumerate(tokens_out['input_ids'])]
+train_viv = train_viv.filter(kp_inds)
+
+# test
+all_smiles_test = test_viv['smiles'].to_list()
+tokens_out_test = chem_tokenizer(all_smiles_test)
+kp_inds_test = [True if len(el) <= 512 else False for i, el in enumerate(tokens_out_test['input_ids'])]
+test_viv = test_viv.filter(kp_inds_test)
+
+# valid
+all_smiles_valid = valid_viv['smiles'].to_list()
+tokens_out_valid = chem_tokenizer(all_smiles_valid)
+kp_inds_valid = [True if len(el) <= 512 else False for i, el in enumerate(tokens_out_valid['input_ids'])]
+valid_viv = valid_viv.filter(kp_inds_valid)
+
+train_viv = short_seqs(train_viv)
+test_viv = short_seqs(test_viv)
+valid_viv = short_seqs(valid_viv)
+
+train_df = pl.read_parquet(os.path.join("/qfs/projects/pisa/pisa/data/processed/training/scheme2_2025-06-10/train.parquet"))
+test_df = pl.read_parquet(os.path.join("/qfs/projects/pisa/pisa/data/processed/training/scheme2_2025-06-10/test.parquet"))
+valid_df = pl.read_parquet(os.path.join("/qfs/projects/pisa/pisa/data/processed/training/scheme2_2025-06-10/valid.parquet"))
+
+train_df = pl.concat([train_df, train_viv])
+test_df = pl.concat([test_df, test_viv])
+valid_df = pl.concat([valid_df, valid_viv])
+
+train_df = train_df.unique(['sequence', 'smiles'])
+test_df = test_df.unique(['sequence', 'smiles'])
+valid_df = valid_df.unique(['sequence', 'smiles'])
+
+thetime = datetime.datetime.now().strftime("%Y-%m-%d")
+
+out_dir = f"/qfs/projects/pisa/pisa/data/processed/training/scheme2_{thetime}"
+os.makedirs(out_dir, exist_ok=True)
+
+test_df.write_parquet(os.path.join(out_dir, "test.parquet"))
+valid_df.write_parquet(os.path.join(out_dir, "valid.parquet"))
+train_df.write_parquet(os.path.join(out_dir, "train.parquet"))
+```
+
+## Scheme 1
+
+```{python}
+#| label: perform splitting schemes
+
+# scheme 1:  
+# - Group by sequence, sample 1%, add
+# - Group by compound, sample 1%, add and de-dupe
+# - .... continue until we have approximately 10%
+
+full_df = full_df.filter(pl.col("sequence").is_not_null(), pl.col("smiles").is_not_null())
+
+test_df = full_df.clear()
+
+train_df = full_df.clone()
+
+which_modality = 1
+
+while test_df.shape[0] < full_df.shape[0] * 0.1:
+    print(f"current rows: {test_df.shape[0]}")
+    if which_modality == 1:
+        colname = "smiles"
+    else:
+        colname = "sequence"
+
+    which_modality *= -1
+
+    cur_samples = []
+
+    """
+    We sample small (less than 10%) bits from each group, since we want to sample by group from both the view of the sequences and the compounds.  For small groups, we sample from them with probability proportional to how much smaller than 1 the sampling proportion is for that group.    
+    """
+    for df in train_df.partition_by([colname], include_key=True):
+        if df.shape[0]*0.01 >= 1:
+            cur_samples.append(df.sample(fraction=0.01))
+        elif (random.random() < df.shape[0]*0.01):
+            cur_samples.append(df.sample(n=1))
+
+    samp_df = pl.concat(
+        cur_samples
+    )
+
+    test_df = pl.concat([test_df, samp_df])
+
+    test_df = test_df.unique()
+
+    train_df = train_df.join(
+        test_df,
+        how = "anti",
+        on = ['smiles', 'sequence']
+    )
+```
+
+```{python}
+thetime = datetime.datetime.now().strftime("%Y-%m-%d")
+
+test_df.write_parquet(f"/qfs/projects/pisa/pisa/data/processed/training/test_split_scheme1_{thetime}.parquet")
+train_df.write_parquet(f"/qfs/projects/pisa/pisa/data/processed/training/train_split_scheme1_{thetime}.parquet")
+```
+
+## (Scheme 1) Make Sure the Output Makes Sense
+
+```{python}
+#| label: reload splits
+
+train_df = pl.read_parquet("/qfs/projects/pisa/pisa/data/processed/training/train_split_2025-04-25.parquet")
+test_df = pl.read_parquet("/qfs/projects/pisa/pisa/data/processed/training/test_split_2025-04-25.parquet")
+```
+
+```{python}
+#| label: inspect splits
+
+seq_itx = set(train_df['sequence']).intersection(test_df['sequence'])
+chem_itx = set(train_df['smiles']).intersection(test_df['smiles'])
+
+train_pairs = set(train_df[['sequence', 'smiles']].iter_rows())
+test_pairs = set(test_df[['sequence', 'smiles']].iter_rows())    
+
+len(train_pairs.intersection(test_pairs))
+
+```
+
+```{python}
+# DUD-E
+
+(
+    full_df
+    .filter(pl.col("data_src") == "DUD-E")
+    # .unique('smiles')
+    # .unique("sequence")
+    .unique(['sequence', 'smiles'])
+)
+
+# Docking
+
+(
+    full_df
+    .filter(pl.col("data_src") == "Docking")
+    .unique('smiles')
+    # .unique("sequence")
+    # .unique(['sequence', 'smiles'])
+)
+
+unique_by_pairs = full_df.select(pl.struct(pl.col("smiles"), pl.col("sequence")).alias("Unique Pairs"), pl.col('data_src').alias("Data Source")).group_by("Data Source").n_unique()
+
+unique_by_input = full_df.select('smiles', 'sequence', pl.col('data_src').alias("Data Source")).group_by("Data Source").n_unique()
+
+(
+    unique_by_pairs
+    .join(unique_by_input, how = 'left', on = "Data Source")
+).sort("Unique Pairs", descending = True)
+
+full_df.select(['sequence', 'target_type']).group_by("target_type").n_unique()
+full_df.select(['smiles', 'target_type']).group_by("target_type").n_unique()
+```
+
+#### OLD STUFF BELOW HERE
+
+```{python}
+smiles_sets = {k: {} for k in full_df.select(pl.col('data_src').unique())['data_src'].to_list()}
+
+seq_sets = {k: {} for k in full_df.select(pl.col('data_src').unique())['data_src'].to_list()}
+
+pairs_sets = {k: {} for k in full_df.select(pl.col('data_src').unique())['data_src'].to_list()}
+
+for k in smiles_sets.keys():
+    smiles_sets[k] = set(full_df.filter(pl.col('data_src') == k).unique("smiles")['smiles'])
+    seq_sets[k] = set(full_df.filter(pl.col('data_src') == k).unique("sequence")['sequence'])
+
+    pairs_list = full_df.select(pl.concat_list('smiles', 'sequence').alias('pairs'))['pairs'].to_list()
+    pairs_list = [tuple(el) for el in pairs_list]
+    pairs_sets[k] = set(pairs_list)
+```
+
+```{python}
+#| label: load two schemes
+
+train_df1 = pl.read_parquet("/qfs/projects/pisa/pisa/data/processed/training/train_split_scheme1_2025-04-28.parquet")
+test_df1 = pl.read_parquet("/qfs/projects/pisa/pisa/data/processed/training/test_split_scheme1_2025-04-28.parquet")
+
+train_df1 = train_df1.filter(pl.col("sequence").is_not_null(), pl.col("smiles").is_not_null())
+test_df1 = test_df1.filter(pl.col("sequence").is_not_null(), pl.col("smiles").is_not_null())
+
+train_df1 = train_df1.join(
+    test_df1,
+    how = 'anti',
+    on = ['smiles', 'sequence']
+)
+
+train_df2 = pl.read_parquet("/qfs/projects/pisa/pisa/data/processed/training/train_split_scheme2_2025-05-01.parquet")
+
+(
+    train_df2
+    .with_columns(
+        len = pl.col("sequence").map_elements(len)
+    )
+)
+test_df2 = pl.read_parquet("/qfs/projects/pisa/pisa/data/processed/training/test_split_scheme2_2025-05-01.parquet")
+
+train_df2 = train_df2.join(
+    test_df2,
+    how = 'anti',
+    on = ['smiles', 'sequence']
+)
+```
+
+```{python}
+# make validation splits
+train_df2, valid_df2 = split_scheme_2(train_df2, prop = 0.05, step=0.01)
+
+train_df2.write_parquet("/qfs/projects/pisa/pisa/data/processed/training/train-valid-test/train_split_scheme2_2025-05-28.parquet")
+valid_df2.write_parquet("/qfs/projects/pisa/pisa/data/processed/training/train-valid-test/valid_split_scheme2_2025-05-28.parquet")
+```
+
+## Compare Overlap
+
+```{python}
+#| label: compare overlap between schemas
+
+# scheme 1
+seqs_train1 = set(train_df1['sequence'])
+seqs_test1 = set(test_df1['sequence'])
+
+smiles_train1 = set(train_df1['smiles'])
+smiles_test1 = set(test_df1['smiles'])
+
+seq_itx1 = seqs_train1.intersection(seqs_test1)
+chem_itx1 = smiles_train1.intersection(smiles_test1)
+
+train_pairs1 = set(train_df1[['sequence', 'smiles']].iter_rows())
+test_pairs1 = set(test_df1[['sequence', 'smiles']].iter_rows())    
+
+# scheme2
+seqs_train2 = set(train_df2['sequence'])
+seqs_test2 = set(test_df2['sequence'])
+
+smiles_train2 = set(train_df2['smiles'])
+smiles_test2 = set(test_df2['smiles'])
+
+seq_itx2 = seqs_train2.intersection(seqs_test2)
+chem_itx2 = smiles_train2.intersection(smiles_test2)
+
+train_pairs2 = set(train_df2[['sequence', 'smiles']].iter_rows())
+test_pairs2 = set(test_df2[['sequence', 'smiles']].iter_rows())  
+
+# scheme1 plots
+venn2([seqs_train1, seqs_test1], ['train', 'test'])
+venn2([smiles_train1, smiles_test1], ['train', 'test'])
+venn2([train_pairs1, test_pairs1], ['train', 'test'])
+
+venn2([seqs_train2, seqs_test2], ['train', 'test'])
+venn2([smiles_train2, smiles_test2], ['train', 'test'])
+venn2([train_pairs2, test_pairs2], ['train', 'test'])
+
+def make_labels(df, y_soft = 0.9):
+    df = df.with_columns(
+        y = (
+            pl.when(pl.col("target_type") == "Negative")
+            .then(pl.lit(0.))
+            .when(pl.col("data_src").is_in(["STITCH (Direct)", "TTD"]))
+            .then(pl.lit(1.))
+            .when(pl.col("data_src").is_in(['STITCH (Inferred)']))
+            .then(pl.lit(y_soft))
+        )
+    )
+
+sampled_df = pl.concat(
+    df.sample(n=2) for df in 
+    make_labels(train_df2).partition_by(["y"], include_key=True)
+)
+
+```
+
+## UNIQUE TEST SET:
+
+```{python}
+df_test = pl.read_parquet("/vast/projects/pisa/pisa/data/processed/training/scheme2_2025-05-28/test_unique.parquet")
+df_train = pl.read_parquet("/vast/projects/pisa/pisa/data/processed/training/scheme2_2025-05-28/train.parquet")
+
+seq_test = set(df_test['sequence'])
+seq_train = set(df_train['sequence'])
+
+smiles_test = set(df_test['smiles'])
+smiles_train = set(df_train['smiles'])
+
+fig, axs = plt.subplots(1,2, figsize = (8, 12))
+
+venn2([seq_train, seq_test], ['train', 'test'], ax = axs[0])
+venn2([smiles_train, smiles_test], ['train', 'test'], ax = axs[1])
+
+axs[0].set_title("Sequence Overlap")
+axs[1].set_title("SMILES Overlap")
+```

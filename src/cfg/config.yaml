@@ -1,0 +1,10 @@
+csv_path: "/qfs/projects/pisa/data/STITCH/raw/protein_chemical.links.transfer.v5.0.tsv"
+out_dir: "/qfs/projects/pisa/pisa/data/processed/STITCH"
+checkpoint: null
+batch_size: 250000
+evidence_types:  ['experimental_direct', 'experimental_transferred']
+n_batch: 5
+n_pubchem: 100
+n_uniprot: 25
+max_rows: 1_000_000_000
+write_frequency: 100_000

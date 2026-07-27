@@ -1,0 +1,135 @@
+# =============================================================================
+# PISA EVO-2 Training Configuration
+# =============================================================================
+# This configuration file contains hyperparameters for training the drug-target
+# interaction model using EVO-2 7B as the protein encoder.
+#
+# Usage:
+#   python -m pisa.train.train_fsdp --config src/cfg/evo2_config.yaml
+#
+# Or override specific parameters:
+#   python -m pisa.train.train_fsdp --config src/cfg/evo2_config.yaml --lr 1e-5
+# =============================================================================
+
+# -----------------------------------------------------------------------------
+# Model Configuration
+# -----------------------------------------------------------------------------
+model:
+  # Protein sequence model
+  seq_model_name: "evo-2-7b"  # Options: esm2_t33_650M_UR50D, evo-2-7b, evo-2-40b
+  seq_embed_dim: 4096         # EVO-2 7B hidden dimension (auto-detected if not set)
+  
+  # Chemistry/SMILES model
+  chem_model_name: "seyonec/ChemBERTa-zinc-base-v1"
+  smiles_embed_dim: 767       # ChemBERTa output dimension
+  
+  # Fusion architecture
+  shared_dim: 768             # Shared embedding dimension for cross-attention
+  n_decoder_blocks: 4         # Number of transformer decoder blocks
+  num_heads: 8                # Number of attention heads
+  classification_dim: 2       # Binary classification (binding vs non-binding)
+  combination_scheme: "xattn" # Options: xattn, naive
+
+# -----------------------------------------------------------------------------
+# LoRA Configuration (Parameter-Efficient Fine-Tuning)
+# -----------------------------------------------------------------------------
+lora:
+  use_lora: true
+  r: 8                        # LoRA rank (lower = fewer params, higher = more capacity)
+  alpha: 32                   # LoRA scaling factor (alpha/r = effective learning rate multiplier)
+  dropout: 0.3                # LoRA dropout (higher for regularization)
+  target_modules: "all-linear" # Which modules to apply LoRA to
+
+# -----------------------------------------------------------------------------
+# Training Hyperparameters
+# -----------------------------------------------------------------------------
+training:
+  # Basic training params
+  epochs: 10
+  batch_size: 4               # Per-GPU batch size
+  lr: 4.5e-5                  # Learning rate (lower than ESM-2 due to larger model)
+  
+  # Learning rate schedule
+  use_lr_scheduler: true
+  n_warmup_epochs: 1.0        # Linear warmup period
+  lr_min_factor: 0.1          # Minimum LR = lr * lr_min_factor
+  
+  # Regularization
+  top_dropout: 0.2            # Dropout in fusion layers
+  base_dropout: 0.2           # Dropout in base models
+  
+  # Sequence handling
+  max_seq_len: 1024           # Maximum protein sequence length
+  
+  # Checkpointing
+  save_every_epoch: true
+  save_best_only: false
+
+# -----------------------------------------------------------------------------
+# FSDP (Fully Sharded Data Parallel) Configuration
+# -----------------------------------------------------------------------------
+fsdp:
+  use_bf16: true              # Use bfloat16 mixed precision (recommended for H100)
+  sharding_strategy: "FULL_SHARD"  # Options: FULL_SHARD, SHARD_GRAD_OP, NO_SHARD
+  cpu_offload: false          # Offload params to CPU (slower but saves GPU memory)
+  
+# -----------------------------------------------------------------------------
+# Data Configuration
+# -----------------------------------------------------------------------------
+data:
+  # Update these paths for your environment
+  data_dir: "/vast/projects/pisa/pisa/data/processed/training/scheme2_2025-05-28"
+  # Alternative path:
+  # data_dir: "/qfs/projects/pisa/pisa/data/processed/training/scheme2_2025-05-28"
+  
+  num_workers: 4              # DataLoader workers per GPU
+  pin_memory: true
+
+# -----------------------------------------------------------------------------
+# Logging Configuration
+# -----------------------------------------------------------------------------
+logging:
+  experiment_name: "pisa-evo2-training"
+  mlflow_logging_frequency: 100  # Log every N batches
+  
+# -----------------------------------------------------------------------------
+# Hardware Configuration
+# -----------------------------------------------------------------------------
+hardware:
+  # Single node with 8 GPUs (H100 80GB recommended)
+  nodes: 1
+  gpus_per_node: 8
+  
+  # Memory estimates per GPU (with FSDP sharding):
+  # - EVO-2 7B weights (1/8 shard): ~1.75 GB
+  # - LoRA adapters: ~0.1 GB
+  # - ChemBERTa: ~0.25 GB
+  # - Fusion layers: ~0.05 GB
+  # - Optimizer states (1/8): ~3.5 GB
+  # - Activations (batch=4): ~20-30 GB
+  # - Total: ~35-45 GB per GPU
+
+# -----------------------------------------------------------------------------
+# Comparison with ESM-2 Configuration
+# -----------------------------------------------------------------------------
+# The ESM-2 650M model was trained with:
+#   - batch_size: 8 (per GPU)
+#   - lr: 4.5e-5
+#   - world_size: 16 (2 nodes × 8 GPUs)
+#   - effective_batch: 128
+#   - lora_dropout: 0.3
+#   - epochs: 10
+#   - Best validation AUC: 0.970 (epoch 4)
+#   - Test AUC: 0.982
+#
+# For EVO-2 7B, we use:
+#   - Smaller batch_size (4) due to larger model
+#   - Same learning rate (4.5e-5)
+#   - Single node (8 GPUs) with FSDP
+#   - effective_batch: 32
+#   - Same LoRA config
+#
+# Expected improvements from EVO-2:
+#   - Better protein sequence understanding (31× more pretraining data)
+#   - Longer context support (131k vs 1024 tokens)
+#   - More expressive representations (4096 vs 1280 hidden dim)

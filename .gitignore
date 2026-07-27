@@ -1,0 +1,57 @@
+# ===== Data & Model Artifacts (too large for Git) =====
+data/
+models/
+mlruns/
+*.ckpt
+*.npy
+*.pkl
+*.p
+*.parquet
+*.h5
+*.pt
+*.bin
+
+# Allow small CSVs in results/ and examples/
+!results/model_evaluation_summary.csv
+!inference/examples/example_batch.csv
+
+# ===== OS / Editor =====
+.DS_Store
+Thumbs.db
+*.swp
+*.swo
+*~
+
+# ===== Python =====
+__pycache__/
+*.py[cod]
+*$py.class
+*.egg-info/
+*.egg
+dist/
+build/
+.eggs/
+*.so
+
+# ===== Virtual Environments =====
+.venv/
+venv/
+env/
+ENV/
+
+# ===== Jupyter =====
+.ipynb_checkpoints/
+
+# ===== Logs =====
+*.log
+logs/
+src/logs/
+
+# ===== Outputs =====
+outputs/
+output/
+
+# ===== IDE =====
+.idea/
+.vscode/
+*.code-workspace
