@@ -1,41 +1,42 @@
+#!/usr/bin/env python
 """
 Create Balanced Data Splits with Cold-Start Test Set
 =====================================================
-Strategy: Cold-start FIRST (on full 4.5M dataset), then split remainder.
+Strategy: Cold-start FIRST (on full dataset), then split remainder.
 
-1. Load all 4.5M pairs
+1. Load all parquet splits from --input-dir
 2. Reserve ~10% of proteins for cold-start; collect ALL pairs using
    exclusively those proteins AND exclusively their compounds
 3. Remove cold-start entities from the main pool
 4. From the remaining pool, create balanced train/valid/test
 
-Output: data/processed/training/scheme_balanced_2026-05-28/
-
 Usage:
-    python data_processing/make_balanced_splits.py
+    python data_processing/make_balanced_splits.py \
+        --input-dir data/processed/training/scheme2/ \
+        --output-dir data/processed/training/scheme_balanced/
+
+Required columns in input parquets: smiles, sequence, target_type, data_src
 """
 
-import polars as pl
+import argparse
 from pathlib import Path
+
 import numpy as np
+import polars as pl
 
-# --- Configuration ---
-INPUT_DIR = Path("data/processed/training/scheme2_2025-07-16")
-OUTPUT_DIR = Path("data/processed/training/scheme_balanced_2026-05-28")
 
-TRAIN_POS = 1_000_000
-TRAIN_NEG = 1_000_000
-VALID_SIZE = 200_000      # 100K + 100K
-TEST_SIZE = 200_000       # 100K + 100K
+# ─── Defaults (can all be overridden via CLI) ────────────────────────────────
 
-# Cold-start: reserve this fraction of proteins
-COLDSTART_PROTEIN_FRAC = 0.10
-
-SEED = 42
+DEFAULT_TRAIN_POS = 1_000_000
+DEFAULT_TRAIN_NEG = 1_000_000
+DEFAULT_VALID_SIZE = 200_000      # 100K + 100K
+DEFAULT_TEST_SIZE = 200_000       # 100K + 100K
+DEFAULT_COLDSTART_FRAC = 0.10
+DEFAULT_SEED = 42
 
 
 def load_all_data(input_dir: Path) -> pl.DataFrame:
-    """Load and combine all splits from the input scheme."""
+    """Load and combine all parquet splits from the input directory."""
     dfs = []
     for split in ["train", "valid", "test"]:
         path = input_dir / f"{split}.parquet"
@@ -43,6 +44,8 @@ def load_all_data(input_dir: Path) -> pl.DataFrame:
             df = pl.read_parquet(path)
             dfs.append(df)
             print(f"  Loaded {split}: {df.shape[0]:,} rows")
+    if not dfs:
+        raise FileNotFoundError(f"No parquet splits found in {input_dir}")
     combined = pl.concat(dfs)
     print(f"  Combined total: {combined.shape[0]:,} rows")
     return combined
@@ -50,7 +53,8 @@ def load_all_data(input_dir: Path) -> pl.DataFrame:
 
 def create_coldstart_set(pool: pl.DataFrame, protein_frac: float, seed: int):
     """
-    Ericka's method applied to the FULL dataset:
+    Reserve a fraction of proteins for cold-start testing.
+
     1. Randomly reserve protein_frac of proteins
     2. Find all compounds that appear ONLY with reserved proteins
     3. Cold-start = all pairs that use reserved proteins AND exclusive compounds
@@ -62,53 +66,49 @@ def create_coldstart_set(pool: pl.DataFrame, protein_frac: float, seed: int):
 
     all_seqs = pool["sequence"].unique().to_list()
     n_reserve = max(100, int(len(all_seqs) * protein_frac))
-    
+
     print(f"\n  Total unique proteins: {len(all_seqs):,}")
     print(f"  Reserving {n_reserve:,} proteins ({protein_frac*100:.0f}%) for cold-start")
 
-    # Randomly select proteins to reserve
     reserved_proteins = set(rng.choice(all_seqs, size=n_reserve, replace=False))
 
-    # Find compounds that appear ONLY with reserved proteins (never with non-reserved)
+    # Compounds that appear with NON-reserved proteins
     non_reserved_compounds = (
         pool.filter(~pl.col("sequence").is_in(list(reserved_proteins)))
         ["smiles"].unique()
     )
-    
-    # Exclusive compounds = compounds in reserved protein pairs that DON'T appear elsewhere
+
+    # Exclusive compounds = only appear with reserved proteins
     reserved_pairs = pool.filter(pl.col("sequence").is_in(list(reserved_proteins)))
     exclusive_compounds = (
         reserved_pairs
         .filter(~pl.col("smiles").is_in(non_reserved_compounds))
         ["smiles"].unique()
     )
-    
+
     print(f"  Compounds exclusive to reserved proteins: {len(exclusive_compounds):,}")
 
     # Cold-start = pairs with reserved proteins AND exclusive compounds
     coldstart_df = reserved_pairs.filter(
         pl.col("smiles").is_in(exclusive_compounds)
-    ).sample(fraction=1.0, seed=seed)  # shuffle
+    ).sample(fraction=1.0, seed=seed)
 
-    # Remaining pool: remove ALL pairs that touch any reserved protein OR exclusive compound
+    # Remaining pool: remove all reserved protein/exclusive compound pairs
     remaining_pool = pool.filter(
         ~pl.col("sequence").is_in(list(reserved_proteins))
         & ~pl.col("smiles").is_in(exclusive_compounds)
     )
 
-    # Stats
     n_pos = coldstart_df.filter(pl.col("target_type") == "Positive").shape[0]
     n_neg = coldstart_df.filter(pl.col("target_type") == "Negative").shape[0]
-    n_seqs = coldstart_df["sequence"].n_unique()
-    n_smiles = coldstart_df["smiles"].n_unique()
 
     print(f"\n  Cold-start test set:")
     print(f"    Total pairs: {coldstart_df.shape[0]:,}")
     if coldstart_df.shape[0] > 0:
         print(f"    Positives: {n_pos:,} ({n_pos/coldstart_df.shape[0]*100:.1f}%)")
         print(f"    Negatives: {n_neg:,} ({n_neg/coldstart_df.shape[0]*100:.1f}%)")
-    print(f"    Unique proteins: {n_seqs:,}")
-    print(f"    Unique compounds: {n_smiles:,}")
+    print(f"    Unique proteins: {coldstart_df['sequence'].n_unique():,}")
+    print(f"    Unique compounds: {coldstart_df['smiles'].n_unique():,}")
     print(f"  Remaining pool: {remaining_pool.shape[0]:,}")
 
     return coldstart_df, remaining_pool
@@ -167,37 +167,76 @@ def print_split_summary(name, df):
 
 
 def main():
+    parser = argparse.ArgumentParser(
+        description="Create balanced train/valid/test splits with cold-start evaluation set.",
+        formatter_class=argparse.RawDescriptionHelpFormatter,
+        epilog="""
+Examples:
+  python data_processing/make_balanced_splits.py \\
+      --input-dir data/processed/training/scheme2/ \\
+      --output-dir data/processed/training/scheme_balanced/
+
+  python data_processing/make_balanced_splits.py \\
+      --input-dir data/ --output-dir splits/ \\
+      --train-pos 500000 --train-neg 500000 --seed 123
+        """,
+    )
+    parser.add_argument("--input-dir", type=str, required=True,
+                        help="Directory with train.parquet, valid.parquet, test.parquet")
+    parser.add_argument("--output-dir", type=str, required=True,
+                        help="Output directory for balanced splits")
+    parser.add_argument("--train-pos", type=int, default=DEFAULT_TRAIN_POS,
+                        help=f"Positive samples in training set (default: {DEFAULT_TRAIN_POS:,})")
+    parser.add_argument("--train-neg", type=int, default=DEFAULT_TRAIN_NEG,
+                        help=f"Negative samples in training set (default: {DEFAULT_TRAIN_NEG:,})")
+    parser.add_argument("--valid-size", type=int, default=DEFAULT_VALID_SIZE,
+                        help=f"Total validation set size (default: {DEFAULT_VALID_SIZE:,})")
+    parser.add_argument("--test-size", type=int, default=DEFAULT_TEST_SIZE,
+                        help=f"Total test set size (default: {DEFAULT_TEST_SIZE:,})")
+    parser.add_argument("--coldstart-frac", type=float, default=DEFAULT_COLDSTART_FRAC,
+                        help=f"Fraction of proteins reserved for cold-start (default: {DEFAULT_COLDSTART_FRAC})")
+    parser.add_argument("--seed", type=int, default=DEFAULT_SEED,
+                        help=f"Random seed (default: {DEFAULT_SEED})")
+    args = parser.parse_args()
+
+    input_dir = Path(args.input_dir)
+    output_dir = Path(args.output_dir)
+
+    if not input_dir.exists():
+        print(f"ERROR: Input directory not found: {input_dir}")
+        raise SystemExit(1)
+
     print("\n" + "=" * 70)
-    print("  PISA: Balanced Splits + Cold-Start (full-dataset anti-join)")
+    print("  PISA: Balanced Splits + Cold-Start")
     print("=" * 70)
 
-    # --- Step 1: Load ---
+    # Step 1: Load
     print("\n[1/5] Loading all data...")
-    pool = load_all_data(INPUT_DIR)
+    pool = load_all_data(input_dir)
 
-    # --- Step 2: Cold-start FIRST on full dataset ---
-    print("\n[2/5] Creating cold-start test set (reserve 10% of proteins)...")
-    coldstart_df, pool = create_coldstart_set(pool, COLDSTART_PROTEIN_FRAC, SEED)
+    # Step 2: Cold-start
+    print("\n[2/5] Creating cold-start test set...")
+    coldstart_df, pool = create_coldstart_set(pool, args.coldstart_frac, args.seed)
 
-    # --- Step 3: Balanced training ---
+    # Step 3: Training
     print("\n[3/5] Creating balanced training set...")
-    train_df, pool = create_balanced_split(pool, TRAIN_POS, TRAIN_NEG, SEED + 1, "train")
+    train_df, pool = create_balanced_split(pool, args.train_pos, args.train_neg, args.seed + 1, "train")
 
-    # --- Step 4: Balanced validation ---
+    # Step 4: Validation
     print("\n[4/5] Creating balanced validation set...")
-    valid_df, pool = create_balanced_split(pool, VALID_SIZE // 2, VALID_SIZE // 2, SEED + 2, "valid")
+    valid_df, pool = create_balanced_split(pool, args.valid_size // 2, args.valid_size // 2, args.seed + 2, "valid")
 
-    # --- Step 5: Balanced test ---
+    # Step 5: Test
     print("\n[5/5] Creating standard balanced test set...")
-    test_df, pool = create_balanced_split(pool, TEST_SIZE // 2, TEST_SIZE // 2, SEED + 3, "test")
+    test_df, pool = create_balanced_split(pool, args.test_size // 2, args.test_size // 2, args.seed + 3, "test")
 
-    # --- Verification ---
+    # Verification
     print("\n" + "=" * 70)
     print("  VERIFICATION")
     print("=" * 70)
     verify_coldstart(train_df, coldstart_df)
 
-    # --- Summary ---
+    # Summary
     print("\n" + "=" * 70)
     print("  FINAL SPLIT SUMMARY")
     print("=" * 70)
@@ -206,26 +245,16 @@ def main():
     print_split_summary("test", test_df)
     print_split_summary("test_coldstart", coldstart_df)
 
-    # --- Source distribution ---
-    print("\n  SOURCE DISTRIBUTION PER SPLIT:")
-    for name, df in [("train", train_df), ("valid", valid_df), ("test", test_df), ("test_coldstart", coldstart_df)]:
-        print(f"\n    {name}:")
-        src_counts = df["data_src"].value_counts().sort("count", descending=True)
-        for row in src_counts.iter_rows(named=True):
-            pct = row["count"] / df.shape[0] * 100
-            print(f"      {row['data_src']:>20s}: {row['count']:>10,} ({pct:.1f}%)")
-
-    # --- Save ---
-    print(f"\n  Saving to: {OUTPUT_DIR}/")
-    OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
-    train_df.write_parquet(OUTPUT_DIR / "train.parquet")
-    valid_df.write_parquet(OUTPUT_DIR / "valid.parquet")
-    test_df.write_parquet(OUTPUT_DIR / "test.parquet")
-    coldstart_df.write_parquet(OUTPUT_DIR / "test_coldstart.parquet")
+    # Save
+    print(f"\n  Saving to: {output_dir}/")
+    output_dir.mkdir(parents=True, exist_ok=True)
+    train_df.write_parquet(output_dir / "train.parquet")
+    valid_df.write_parquet(output_dir / "valid.parquet")
+    test_df.write_parquet(output_dir / "test.parquet")
+    coldstart_df.write_parquet(output_dir / "test_coldstart.parquet")
 
     print("  ✅ All splits saved successfully!")
-    print(f"\n  Files:")
-    for f in sorted(OUTPUT_DIR.glob("*.parquet")):
+    for f in sorted(output_dir.glob("*.parquet")):
         size_mb = f.stat().st_size / (1024 * 1024)
         print(f"    {f.name}: {size_mb:.1f} MB")
 

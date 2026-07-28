@@ -1,19 +1,20 @@
+#!/usr/bin/env python
 """
 Dataset Statistics for PISA Training Data
 ==========================================
 Computes class balance, source breakdown, and unique entity counts
-for all splits in a given scheme directory.
+for train/valid/test splits in a given data directory.
 
 Usage:
-    python data_processing/dataset_stats.py
+    python data_processing/dataset_stats.py --data-dir data/processed/training/scheme2/
+
+Required columns in parquet files: smiles, sequence, target_type, data_src
 """
 
-import polars as pl
+import argparse
 from pathlib import Path
 
-# --- Configuration ---
-SCHEME_DIR = Path("data/processed/training/scheme2_2025-07-16")
-SPLITS = ["train", "valid", "test"]
+import polars as pl
 
 
 def print_separator(char="=", width=70):
@@ -29,95 +30,87 @@ def analyze_split(name: str, df: pl.DataFrame):
     print(f"  Columns: {df.columns}")
     print()
 
-    # --- Class balance ---
+    # Class balance
     print("  CLASS BALANCE (target_type):")
     target_counts = df["target_type"].value_counts().sort("target_type")
     total = df.shape[0]
     for row in target_counts.iter_rows(named=True):
         pct = row["count"] / total * 100
-        print(f"    {row['target_type']:>10s}: {row['count']:>10,} ({pct:.1f}%)")
-    
-    # Imbalance ratio
-    pos_count = df.filter(pl.col("target_type") == "Positive").shape[0]
-    neg_count = df.filter(pl.col("target_type") == "Negative").shape[0]
-    if neg_count > 0:
-        ratio = pos_count / neg_count
-        print(f"    {'Ratio P:N':>10s}: {ratio:.2f}:1")
+        print(f"    {row['target_type']:>10s}: {row['count']:>10,} ({pct:5.1f}%)")
+
+    positives = df.filter(pl.col("target_type") == "Positive").shape[0]
+    negatives = df.filter(pl.col("target_type") == "Negative").shape[0]
+    ratio = positives / negatives if negatives > 0 else float("inf")
+    print(f"  P:N ratio = {ratio:.3f}")
     print()
 
-    # --- Source breakdown ---
-    print("  SOURCE BREAKDOWN (data_src):")
+    # Data source breakdown
+    print("  DATA SOURCE BREAKDOWN (data_src):")
     src_counts = df["data_src"].value_counts().sort("count", descending=True)
     for row in src_counts.iter_rows(named=True):
         pct = row["count"] / total * 100
-        print(f"    {row['data_src']:>20s}: {row['count']:>10,} ({pct:.1f}%)")
+        print(f"    {row['data_src']:>15s}: {row['count']:>10,} ({pct:5.1f}%)")
     print()
 
-    # --- Source × target_type breakdown ---
-    print("  SOURCE × CLASS BREAKDOWN:")
+    # Source × class cross-tab
+    print("  SOURCE × CLASS:")
     cross = (
         df.group_by(["data_src", "target_type"])
-        .agg(pl.len().alias("count"))
+        .count()
         .sort(["data_src", "target_type"])
     )
     for row in cross.iter_rows(named=True):
-        print(f"    {row['data_src']:>20s} | {row['target_type']:>10s}: {row['count']:>10,}")
+        print(f"    {row['data_src']:>15s} | {row['target_type']:>10s}: {row['count']:>10,}")
     print()
 
-    # --- Unique entities ---
-    n_unique_smiles = df["smiles"].n_unique()
-    n_unique_seqs = df["sequence"].n_unique()
-    print(f"  UNIQUE ENTITIES:")
-    print(f"    Unique SMILES (compounds): {n_unique_smiles:,}")
-    print(f"    Unique sequences (proteins): {n_unique_seqs:,}")
+    # Unique entities
+    n_smiles = df["smiles"].n_unique()
+    n_seq = df["sequence"].n_unique()
+    print(f"  Unique SMILES:    {n_smiles:,}")
+    print(f"  Unique sequences: {n_seq:,}")
     print()
-
-    return {
-        "name": name,
-        "total": total,
-        "positives": pos_count,
-        "negatives": neg_count,
-        "unique_smiles": n_unique_smiles,
-        "unique_sequences": n_unique_seqs,
-    }
 
 
 def main():
-    print()
-    print_separator("*")
-    print(f"  PISA Dataset Statistics")
-    print(f"  Scheme: {SCHEME_DIR}")
-    print_separator("*")
-    print()
+    parser = argparse.ArgumentParser(
+        description="Compute statistics for PISA training data splits.",
+        formatter_class=argparse.RawDescriptionHelpFormatter,
+    )
+    parser.add_argument(
+        "--data-dir", type=str, required=True,
+        help="Path to directory containing train.parquet, valid.parquet, test.parquet",
+    )
+    parser.add_argument(
+        "--splits", type=str, nargs="+", default=["train", "valid", "test"],
+        help="Split names to analyze (default: train valid test)",
+    )
+    args = parser.parse_args()
 
-    all_stats = []
+    data_dir = Path(args.data_dir)
+    if not data_dir.exists():
+        print(f"ERROR: Data directory not found: {data_dir}")
+        raise SystemExit(1)
 
-    for split_name in SPLITS:
-        path = SCHEME_DIR / f"{split_name}.parquet"
+    all_dfs = {}
+    for split in args.splits:
+        path = data_dir / f"{split}.parquet"
         if not path.exists():
-            print(f"  [SKIP] {path} not found")
+            print(f"  WARNING: {path} not found, skipping.")
             continue
-        
         df = pl.read_parquet(path)
-        stats = analyze_split(split_name, df)
-        all_stats.append(stats)
+        all_dfs[split] = df
+        analyze_split(split, df)
 
-    # --- Combined summary ---
-    print_separator("=")
-    print("  COMBINED SUMMARY")
-    print_separator("=")
-    print(f"  {'Split':<10} {'Total':>12} {'Positive':>12} {'Negative':>12} {'P:N Ratio':>10} {'Compounds':>12} {'Proteins':>10}")
-    print(f"  {'-'*10} {'-'*12} {'-'*12} {'-'*12} {'-'*10} {'-'*12} {'-'*10}")
-    
-    grand_total = 0
-    for s in all_stats:
-        ratio = f"{s['positives']/s['negatives']:.2f}:1" if s['negatives'] > 0 else "N/A"
-        print(f"  {s['name']:<10} {s['total']:>12,} {s['positives']:>12,} {s['negatives']:>12,} {ratio:>10} {s['unique_smiles']:>12,} {s['unique_sequences']:>10,}")
-        grand_total += s['total']
-    
-    print(f"  {'-'*10} {'-'*12} {'-'*12} {'-'*12} {'-'*10} {'-'*12} {'-'*10}")
-    print(f"  {'TOTAL':<10} {grand_total:>12,}")
-    print()
+    # Combined summary
+    if all_dfs:
+        print_separator("═")
+        print("  COMBINED SUMMARY")
+        print_separator("═")
+        for name, df in all_dfs.items():
+            print(f"    {name:>8s}: {df.shape[0]:>10,} rows | {df['smiles'].n_unique():>8,} compounds | {df['sequence'].n_unique():>8,} proteins")
+        total = sum(df.shape[0] for df in all_dfs.values())
+        print(f"    {'TOTAL':>8s}: {total:>10,} rows")
+        print()
 
 
 if __name__ == "__main__":

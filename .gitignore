@@ -55,3 +55,10 @@ output/
 .idea/
 .vscode/
 *.code-workspace
+
+# Model weights (download from Zenodo)
+weights/*.ckpt
+weights/*.pt
+
+# Predictions output
+predictions.csv
