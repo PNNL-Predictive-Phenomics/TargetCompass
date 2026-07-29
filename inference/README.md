@@ -9,9 +9,9 @@ Predict protein–small molecule interactions using a trained PISA model.
    pip install -e .
    ```
 
-2. **Download model weights** from Zenodo:
+2. **Download model weights** from PNNL DataHub:
    ```bash
-   # Download from: https://doi.org/10.5281/zenodo.XXXXXXX
+   # Download from: https://data.pnnl.gov (TODO: update with exact dataset URL)
    # Place the checkpoint file at:
    mkdir -p weights/
    mv best_model.ckpt weights/

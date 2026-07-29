@@ -4,16 +4,16 @@ This directory is where PISA model checkpoints should be placed after downloadin
 
 ## Download
 
-Model weights are hosted on Zenodo:
+Model weights and training data are hosted on **PNNL DataHub**:
 
-> **DOI:** https://doi.org/10.5281/zenodo.XXXXXXX (TODO: update after upload)
+> **URL:** https://data.pnnl.gov (TODO: update with exact dataset URL once published)
 
 Download `best_model.ckpt` and place it in this directory:
 
 ```bash
 # From the repository root:
 mkdir -p weights/
-# Download from Zenodo and move here:
+# Download from PNNL DataHub and move here:
 mv ~/Downloads/best_model.ckpt weights/
 ```
 

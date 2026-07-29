@@ -22,7 +22,7 @@
 # 1. Install
 pip install -e .
 
-# 2. Download model weights from Zenodo (see weights/README.md)
+# 2. Download model weights from PNNL DataHub (see weights/README.md)
 mkdir -p weights/
 # Place best_model.ckpt in weights/
 
@@ -87,7 +87,7 @@ PISA uses a **dual-encoder + cross-attention** architecture:
 │   ├── make_training_pairs_stitch.py
 │   └── cfg/                   ← Config files (YAML)
 │
-├── weights/                   ← Model checkpoints (download from Zenodo)
+├── weights/                   ← Model checkpoints (download from PNNL DataHub)
 │   └── README.md              ← Download instructions
 │
 ├── data_processing/           ← Dataset splitting & statistics
@@ -131,9 +131,9 @@ pip install -e .
 
 ## Model Weights
 
-Checkpoints (~3.3 GB) are hosted on **Zenodo** (not in this repo):
+Checkpoints (~3.3 GB) are hosted on **PNNL DataHub** (not in this repo):
 
-> **DOI:** https://doi.org/10.5281/zenodo.XXXXXXX
+> **URL:** https://data.pnnl.gov (TODO: update with exact dataset URL once published)
 
 See [`weights/README.md`](weights/README.md) for download instructions.
 

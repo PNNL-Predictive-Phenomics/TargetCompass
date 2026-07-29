@@ -56,7 +56,7 @@ output/
 .vscode/
 *.code-workspace
 
-# Model weights (download from Zenodo)
+# Model weights (download from PNNL DataHub)
 weights/*.ckpt
 weights/*.pt
 

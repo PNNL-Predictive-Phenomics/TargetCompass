@@ -68,7 +68,7 @@ except ImportError:
 
 DEFAULT_CHECKPOINT = str(_PROJECT_ROOT / "weights" / "best_model.ckpt")
 
-ZENODO_URL = "https://doi.org/10.5281/zenodo.XXXXXXX"  # TODO: update after upload
+DATAHUB_URL = "https://data.pnnl.gov"  # TODO: update with exact dataset URL once published
 
 
 def resolve_checkpoint(checkpoint_arg: str) -> str:
@@ -130,7 +130,7 @@ def load_model(checkpoint_path: str, device: torch.device):
     on first use (cached thereafter).
 
     Args:
-        checkpoint_path: Path to .ckpt file (downloaded from Zenodo)
+        checkpoint_path: Path to .ckpt file (downloaded from PNNL DataHub)
         device: torch device to load onto
 
     Returns:
@@ -331,7 +331,7 @@ Examples:
     if not os.path.exists(checkpoint_path):
         print(f"\n✗ Checkpoint not found: {checkpoint_path}")
         print(f"\n  To download model weights:")
-        print(f"    1. Visit: {ZENODO_URL}")
+        print(f"    1. Visit PNNL DataHub: {DATAHUB_URL}")
         print(f"    2. Download best_model.ckpt")
         print(f"    3. Place in: {_PROJECT_ROOT / 'weights' / 'best_model.ckpt'}")
         print(f"\n  Or specify a path directly: --checkpoint /path/to/your_model.ckpt")
