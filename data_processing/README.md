@@ -21,27 +21,27 @@ Options:
 | `--data-dir` | (required) | Directory with `train.parquet`, `valid.parquet`, `test.parquet` |
 | `--splits` | `train valid test` | Which splits to analyze |
 
-### `make_balanced_splits.py` — Create balanced train/valid/test with cold-start
+### `make_coldstart_test.py` — Generate cold-start (overlap-minimized) test set
 
-Creates class-balanced splits with a cold-start test set where proteins and compounds are unseen during training.
+Creates a stringent cold-start evaluation set using a **double anti-join**: starting from an existing test set, it removes any pairs whose protein sequence OR compound SMILES appears in the training data. The surviving rows contain only pairs where *both* the protein and the compound are entirely unseen during training — approximating a true deployment scenario.
+
+This approach imposes **no artificial size constraints**; the cold-start set size is determined entirely by the natural overlap between train and test.
 
 ```bash
-python data_processing/make_balanced_splits.py \
-    --input-dir <path_to_raw_splits> \
-    --output-dir <path_to_output>
+python data_processing/make_coldstart_test.py \
+    --train data/processed/training/scheme2_2025-07-16/train.parquet \
+    --test  data/processed/training/scheme2_2025-07-16/test.parquet \
+    --output data/processed/training/scheme2_2025-07-16/test_coldstart.parquet
 ```
 
 Options:
 | Flag | Default | Description |
 |------|---------|-------------|
-| `--input-dir` | (required) | Directory with source parquet files |
-| `--output-dir` | (required) | Where to write balanced splits |
-| `--train-pos` | 1,000,000 | Positive samples in training |
-| `--train-neg` | 1,000,000 | Negative samples in training |
-| `--valid-size` | 200,000 | Validation set size (balanced) |
-| `--test-size` | 200,000 | Test set size (balanced) |
-| `--coldstart-frac` | 0.10 | Fraction of proteins for cold-start |
-| `--seed` | 42 | Random seed |
+| `--train` | (required) | Path to training set Parquet file |
+| `--test` | (required) | Path to test set Parquet file |
+| `--output` | `<test_dir>/test_coldstart.parquet` | Output path for cold-start Parquet |
+
+The script prints before/after row counts, unique entity counts, class balance, retention rate, and verifies zero overlap in both modalities.
 
 ## Data Sources
 
