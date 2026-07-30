@@ -9,7 +9,7 @@ logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger(__name__)
 
 # Default device map path - can be overridden
-DEFAULT_DEVICE_MAP_PATH = "/qfs/projects/pisa/pisa/notebooks/default_device_map.json"
+DEFAULT_DEVICE_MAP_PATH = None  # Set via --device_map_path or leave None for auto placement
 
 # Embedding dimensions for different models
 SEQ_EMBED_DIMS = {
@@ -127,7 +127,7 @@ def _load_evo1_model(model_name, evo_device_map, freeze_base, torch_dtype, **kwa
     tokenizer.padding_side = "left"
 
     # Load device map if provided
-    if evo_device_map is None and os.path.exists(DEFAULT_DEVICE_MAP_PATH):
+    if evo_device_map is None and DEFAULT_DEVICE_MAP_PATH and os.path.exists(DEFAULT_DEVICE_MAP_PATH):
         evo_device_map = json.load(open(DEFAULT_DEVICE_MAP_PATH))
     
     if evo_device_map is not None:

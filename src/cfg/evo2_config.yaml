@@ -78,9 +78,7 @@ fsdp:
 # -----------------------------------------------------------------------------
 data:
   # Update these paths for your environment
-  data_dir: "/vast/projects/pisa/pisa/data/processed/training/scheme2_2025-05-28"
-  # Alternative path:
-  # data_dir: "/qfs/projects/pisa/pisa/data/processed/training/scheme2_2025-05-28"
+  data_dir: "data/processed/training/"  # Update to your local data path
   
   num_workers: 4              # DataLoader workers per GPU
   pin_memory: true

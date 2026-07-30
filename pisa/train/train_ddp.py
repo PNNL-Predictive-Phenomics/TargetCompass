@@ -192,8 +192,8 @@ if __name__ == "__main__":
     parser.add_argument("--seq_model_name", default = "esm2_t33_650M_UR50D")
     parser.add_argument("--chem_model_name", default = "seyonec/ChemBERTa-zinc-base-v1")
     parser.add_argument("--devices", default = None, type=lambda s: [el for el in s.split(",")])
-    parser.add_argument("--device_map_path", default = "/vast/projects/pisa/pisa/notebooks/default_device_map.json")
-    parser.add_argument("--data_dir", default = "/vast/projects/pisa/pisa/data/processed/training/scheme2_2025-05-28")
+    parser.add_argument("--device_map_path", default=None, help="Path to device map JSON (optional)")
+    parser.add_argument("--data_dir", required=True, help="Path to directory with train.parquet and valid.parquet")
     parser.add_argument("--batch_size", type = int, default=4)
     parser.add_argument("--max_seq_len", type = int, default=1024, help="Maximum sequence length for protein sequences")
     parser.add_argument("--freeze", type = int, default = None, help="If specified, the number of layers of the base model closest to the output to keep unfrozen.  The rest will be frozen")
@@ -263,4 +263,3 @@ if __name__ == "__main__":
     # )
     # cleanup()    
 
-#"/qfs/projects/pisa/pisa/notebooks/default_device_map.json"

@@ -82,9 +82,10 @@ PISA uses a **dual-encoder + cross-attention** architecture:
 │
 ├── src/                       ← Training & evaluation scripts
 │   ├── eval_model.py          ← Model evaluation
-│   ├── train_h100_1node.sh    ← SLURM: 8×H100 DDP training
-│   ├── train_biosnap.sh       ← SLURM: BioSNAP benchmark
+│   ├── train_h100.slurm       ← SLURM: 8×H100 DDP training
+│   ├── download_checkpoint.py ← Download weights from PNNL DataHub
 │   ├── make_training_pairs_stitch.py
+│   ├── stitch_to_parquet.py   ← Convert STITCH data to Parquet
 │   └── cfg/                   ← Config files (YAML)
 │
 ├── weights/                   ← Model checkpoints (download from PNNL DataHub)
@@ -92,7 +93,7 @@ PISA uses a **dual-encoder + cross-attention** architecture:
 │
 ├── data_processing/           ← Dataset splitting & statistics
 │   ├── dataset_stats.py
-│   ├── make_balanced_splits.py
+│   ├── make_coldstart_test.py ← Cold-start (novel entity) test split
 │   └── README.md
 │
 ├── biosnap/                   ← BioSNAP benchmark utilities
@@ -147,7 +148,7 @@ Training uses Distributed Data Parallel across multiple GPUs via SLURM:
 
 ```bash
 # Submit training job (8×H100)
-sbatch src/train_h100_1node.sh
+sbatch src/train_h100.slurm
 
 # Or run locally
 torchrun --nproc_per_node=<N_GPUS> pisa/train/train_ddp.py \

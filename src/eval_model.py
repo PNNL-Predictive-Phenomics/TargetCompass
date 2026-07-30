@@ -132,7 +132,7 @@ if __name__ == "__main__":
     parser.add_argument(
         "--test_path",
         type=str,
-        default="/qfs/projects/pisa/pisa/data/processed/training/scheme2_2025-05-28/test_unique.parquet",
+        required=True,
         help="Path to test parquet file"
     )
     parser.add_argument(
@@ -151,56 +151,3 @@ if __name__ == "__main__":
     args = parser.parse_args()
     main(args)
 
-#####################
-#### MANUAL TEST ####
-#####################
-
-# import numpy as np
-# from sklearn.metrics import roc_auc_score
-# import pickle
-# import polars as pl
-
-# perf_path = '/vast/projects/pisa/pisa/mlruns/214146516122887767/9876cfb8e53440b3a8e8eed193379a33/artifacts/test_performance/test/prob_pos_test.pkl'
-# test_path = '/vast/projects/pisa/pisa/data/processed/training/scheme2_2025-07-16/test.parquet'
-
-# with open(perf_path, "rb") as f:
-#     prob_pos = pickle.load(f)
-
-# test_df = pl.read_parquet(test_path)
-# train_df = pl.read_parquet("/vast/projects/pisa/pisa/data/processed/training/scheme2_2025-07-16/train.parquet")
-
-# # filter to ones with max 1024 length if necessary
-# test_df = (
-#     test_df
-#     .with_columns(
-#         pl.col("sequence").str.len_chars().alias('len')
-#     )
-#     .filter(pl.col('len') <= 1024)
-# )
-
-# target = [1 if el == 'Positive' else 0 for el in test_df['target_type']]
-
-# test_df = test_df.with_columns(
-#     pl.Series(name = 'target', values=target),
-#     pl.Series(name = 'probs', values=prob_pos)    
-# )
-
-# roc_auc_score(target, prob_pos)
-
-# # strict
-
-# test_df_strict = (
-#     test_df
-#     .join(
-#         train_df,
-#         on='sequence',
-#         how = 'anti'
-#     )
-#     .join(
-#         train_df,
-#         on='smiles',
-#         how = 'anti'
-#     )
-# )
-
-# roc_auc_score(test_df_strict['target'], test_df_strict['probs'])

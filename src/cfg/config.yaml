@@ -1,5 +1,5 @@
-csv_path: "/qfs/projects/pisa/data/STITCH/raw/protein_chemical.links.transfer.v5.0.tsv"
-out_dir: "/qfs/projects/pisa/pisa/data/processed/STITCH"
+csv_path: "data/raw/STITCH/protein_chemical.links.transfer.v5.0.tsv"
+out_dir: "data/processed/STITCH"
 checkpoint: null
 batch_size: 250000
 evidence_types:  ['experimental_direct', 'experimental_transferred']
