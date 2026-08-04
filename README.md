@@ -88,8 +88,7 @@ PISA uses a **dual-encoder + cross-attention** architecture:
 │   └── README.md              ← Full pipeline documentation
 │
 ├── biosnap/                   ← BioSNAP benchmark utilities
-│   ├── convert_to_parquet.py
-│   ├── update_data_src.py
+│   ├── convert_to_parquet.py  ← Data prep (convert + relabel subcommands)
 │   └── README.md
 │
 └── results/                   ← Figures & evaluation reports
