@@ -1,53 +1,137 @@
-# Data Processing
+# Data Processing Pipeline
 
-Scripts for analyzing and splitting PISA training data.
+This directory contains the scripts used to prepare training data for the PISA model.
+The pipeline transforms raw protein–compound interaction data from multiple public
+databases into the final train/val/test Parquet splits consumed by the model.
 
-## Prerequisites
+## Pipeline Overview
 
-- Training data in **Parquet format** with columns: `smiles`, `sequence`, `target_type`, `data_src`
-- Training data is derived from public sources (STITCH, TTD, DUD-E, MUV) and is **not included** in this repository due to size
+```
+Raw Sources (STITCH, TTD, DUD-E, MUV, Docking negatives)
+    │
+    ▼
+┌────────────────────────────────┐
+│ 1. canonicalize_smiles.py      │  RDKit canonical SMILES
+└────────────────────────────────┘
+    │
+    ▼
+┌────────────────────────────────┐
+│ 2. build_training_set.py       │  Harmonize → Dedup → Split → Filter
+└────────────────────────────────┘
+    │
+    ▼
+  train.parquet / valid.parquet / test.parquet
+    │
+    ▼ (optional, for stringent evaluation)
+┌────────────────────────────────┐
+│ 3. make_coldstart_test.py      │  Double anti-join (zero entity overlap)
+└────────────────────────────────┘
+    │
+    ▼
+  test_coldstart.parquet
+```
 
 ## Scripts
 
-### `dataset_stats.py` — Compute split statistics
+### 1. `canonicalize_smiles.py`
+
+Standardizes SMILES representations across heterogeneous data sources using RDKit.
+
+- **Method:** `Chem.MolFromSmiles` → `Chem.MolToSmiles(mol, canonical=True)`
+- **Handles:** Unparseable SMILES (dropped or saved separately via `--failed`)
+- **Dependency:** `rdkit`
 
 ```bash
-python data_processing/dataset_stats.py --data-dir <path_to_splits>
+python data_processing/canonicalize_smiles.py \
+    --input data/raw/stitch_direct.parquet \
+    --output data/processed/stitch_canonical.parquet \
+    --smiles-col smiles
 ```
 
-Options:
-| Flag | Default | Description |
-|------|---------|-------------|
-| `--data-dir` | (required) | Directory with `train.parquet`, `valid.parquet`, `test.parquet` |
-| `--splits` | `train valid test` | Which splits to analyze |
+### 2. `build_training_set.py`
 
-### `make_coldstart_test.py` — Generate cold-start (overlap-minimized) test set
+End-to-end assembly of the training set from canonicalized sources.
 
-Creates a stringent cold-start evaluation set using a **double anti-join**: starting from an existing test set, it removes any pairs whose protein sequence OR compound SMILES appears in the training data. The surviving rows contain only pairs where *both* the protein and the compound are entirely unseen during training — approximating a true deployment scenario.
+**Stages:**
+1. **Harmonize** — Load multiple source files via a YAML manifest (or a single
+   pre-concatenated file), rename columns to the standard schema
+   (`smiles`, `sequence`, `data_src`, `target_type`).
+2. **Deduplicate** — Remove duplicate `(smiles, sequence)` pairs.
+3. **Cold-start split** — Alternating grouped sampling of unique entities
+   (proteins, then compounds) to produce train/val/test splits with minimal
+   entity overlap between partitions (seed: `39201212014`).
+4. **Length filter** — Remove sequences > 1024 amino acids and SMILES > 512
+   ChemBERTa tokens.
 
-This approach imposes **no artificial size constraints**; the cold-start set size is determined entirely by the natural overlap between train and test.
+```bash
+# Using a manifest file
+python data_processing/build_training_set.py \
+    --manifest data/manifest.yaml \
+    --output-dir data/splits/
+
+# Using a pre-concatenated file
+python data_processing/build_training_set.py \
+    --input data/all_pairs_canonical.parquet \
+    --output-dir data/splits/ \
+    --seed 39201212014
+```
+
+**Manifest format** (YAML):
+```yaml
+sources:
+  - path: data/processed/stitch_direct_canonical.parquet
+    data_src: "STITCH (Direct)"
+    target_type: Positive
+  - path: data/processed/dude_canonical.csv
+    data_src: DUD-E
+    target_type: Negative
+    smiles_col: SMILES          # optional column rename
+    sequence_col: "PDB sequence" # optional column rename
+```
+
+### 3. `make_coldstart_test.py`
+
+Post-hoc stringency filter that removes any test pairs whose protein **or**
+compound appears in the training set (double anti-join). Produces the
+"cold-start" evaluation set where the model must generalize to completely
+unseen entities.
 
 ```bash
 python data_processing/make_coldstart_test.py \
-    --train data/processed/training/scheme2_2025-07-16/train.parquet \
-    --test  data/processed/training/scheme2_2025-07-16/test.parquet \
-    --output data/processed/training/scheme2_2025-07-16/test_coldstart.parquet
+    --train data/splits/train.parquet \
+    --test  data/splits/test.parquet \
+    --output data/splits/test_coldstart.parquet
 ```
 
-Options:
-| Flag | Default | Description |
-|------|---------|-------------|
-| `--train` | (required) | Path to training set Parquet file |
-| `--test` | (required) | Path to test set Parquet file |
-| `--output` | `<test_dir>/test_coldstart.parquet` | Output path for cold-start Parquet |
+### 4. `dataset_stats.py`
 
-The script prints before/after row counts, unique entity counts, class balance, retention rate, and verifies zero overlap in both modalities.
+Utility for computing summary statistics on the processed splits (entity counts,
+overlap analysis, class balance).
 
-## Data Sources
+## Expected Output Schema
 
-| Source | Type | URL |
-|--------|------|-----|
-| STITCH v5.0 | Protein–compound interactions | http://stitch.embl.de/ |
-| TTD | Therapeutic Target Database | https://db.idrblab.net/ttd/ |
-| DUD-E | Decoy compounds (negatives) | https://dude.docking.org/ |
-| MUV | Maximum Unbiased Validation (negatives) | https://www.tu-braunschweig.de/pharmchem/forschung/baumann/muv |
+All output Parquet files contain:
+
+| Column | Type | Description |
+|--------|------|-------------|
+| `smiles` | String | RDKit canonical SMILES |
+| `sequence` | String | Protein amino acid sequence |
+| `data_src` | String | Source database identifier |
+| `target_type` | String | "Positive" or "Negative" |
+
+## Key Parameters (matching manuscript)
+
+| Parameter | Value | Rationale |
+|-----------|-------|-----------|
+| Random seed | `39201212014` | Reproducibility |
+| Max sequence length | 1024 aa | ESM-2 context window |
+| Max SMILES tokens | 512 | ChemBERTa tokenizer limit |
+| Test proportion | 10% | Standard ML practice |
+| Split method | Grouped cold-start (Scheme 2) | Minimize entity leakage |
+
+## Dependencies
+
+- `polars` — DataFrame operations
+- `rdkit` — SMILES canonicalization (Step 1)
+- `transformers` — ChemBERTa tokenizer for token-length filtering (Step 2)
+- `pyyaml` — Manifest loading (Step 2, optional)

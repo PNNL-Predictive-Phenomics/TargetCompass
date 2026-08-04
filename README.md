@@ -5,15 +5,6 @@
 
 **PISA** is a deep learning model for **protein–small molecule interaction prediction** designed to support **target deconvolution** in drug discovery. Given a protein amino acid sequence and a compound SMILES string, PISA predicts whether the pair interacts.
 
-## Key Results
-
-| Metric | Value |
-|--------|-------|
-| **AUC-ROC** | 0.9472 |
-| **Accuracy** | 91.01% |
-| **Test set size** | 22,049 pairs |
-| **Training set size** | ~4.01M pairs |
-
 ---
 
 ## Quick Start
@@ -68,7 +59,6 @@ PISA uses a **dual-encoder + cross-attention** architecture:
 │   │   └── device.py          ← GPU utilities
 │   ├── train/
 │   │   ├── train_ddp.py       ← DDP training entry point
-│   │   ├── train_fsdp.py      ← FSDP training (large models)
 │   │   ├── trainer.py         ← PISATrainer class
 │   │   └── dataloader.py      ← Data loading & labels
 │   └── apis/
@@ -86,15 +76,16 @@ PISA uses a **dual-encoder + cross-attention** architecture:
 │   ├── download_checkpoint.py ← Download weights from PNNL DataHub
 │   ├── make_training_pairs_stitch.py
 │   ├── stitch_to_parquet.py   ← Convert STITCH data to Parquet
-│   └── cfg/                   ← Config files (YAML)
 │
 ├── weights/                   ← Model checkpoints (download from PNNL DataHub)
 │   └── README.md              ← Download instructions
 │
-├── data_processing/           ← Dataset splitting & statistics
-│   ├── dataset_stats.py
+├── data_processing/           ← Data preprocessing & splitting
+│   ├── canonicalize_smiles.py ← RDKit SMILES canonicalization
+│   ├── build_training_set.py  ← Harmonize, dedup, split, filter
 │   ├── make_coldstart_test.py ← Cold-start (novel entity) test split
-│   └── README.md
+│   ├── dataset_stats.py       ← Split statistics & overlap analysis
+│   └── README.md              ← Full pipeline documentation
 │
 ├── biosnap/                   ← BioSNAP benchmark utilities
 │   ├── convert_to_parquet.py
@@ -162,12 +153,12 @@ torchrun --nproc_per_node=<N_GPUS> pisa/train/train_ddp.py \
 
 Training data is derived from **public sources** and is not redistributed here:
 
-| Source | Type | URL |
-|--------|------|-----|
-| STITCH v5.0 | Positives | http://stitch.embl.de/ |
-| TTD | Positives | https://db.idrblab.net/ttd/ |
-| DUD-E | Negatives | https://dude.docking.org/ |
-| MUV | Negatives | https://www.tu-braunschweig.de/pharmchem/forschung/baumann/muv |
+| Source      | Type      | URL                                                            |
+| ----------- | --------- | -------------------------------------------------------------- |
+| STITCH v5.0 | Positives | http://stitch.embl.de/                                         |
+| TTD         | Positives | https://db.idrblab.net/ttd/                                    |
+| DUD-E       | Negatives | https://dude.docking.org/                                      |
+| MUV         | Negatives | https://www.tu-braunschweig.de/pharmchem/forschung/baumann/muv |
 
 Processing scripts in `data_processing/` and `src/` handle conversion and splitting.
 
@@ -177,9 +168,9 @@ Input format (Parquet): columns `smiles`, `sequence`, `target_type`, `data_src`.
 
 ## BioSNAP Benchmark
 
-| Metric | PISA | GATv2-TransDTI (SOTA) |
-|--------|------|----------------------|
-| Test AUC-ROC | 0.83 | 0.919 |
+| Metric       | PISA | GATv2-TransDTI (SOTA) |
+| ------------ | ---- | --------------------- |
+| Test AUC-ROC | 0.83 | 0.919                 |
 
 See [`biosnap/README.md`](biosnap/README.md) for benchmark workflow.
 
