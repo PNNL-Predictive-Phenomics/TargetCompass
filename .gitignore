@@ -4,9 +4,7 @@ models/
 mlruns/
 *.ckpt
 *.npy
-*.pkl
 *.p
-*.parquet
 *.h5
 *.pt
 *.bin
