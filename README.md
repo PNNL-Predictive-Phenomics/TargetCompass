@@ -1,9 +1,9 @@
-# PISA — Protein Interaction with Small molecule Agent
+# TargetCompass
 
 [![Python 3.10+](https://img.shields.io/badge/python-3.10%2B-blue.svg)](https://www.python.org/downloads/)
 [![PyTorch](https://img.shields.io/badge/PyTorch-2.0%2B-red.svg)](https://pytorch.org/)
 
-**PISA** is a deep learning model for **protein–small molecule interaction prediction** designed to support **target deconvolution** in drug discovery. Given a protein amino acid sequence and a compound SMILES string, PISA predicts whether the pair interacts.
+**TargetCompass** is a deep learning model for **protein–small molecule interaction prediction** designed to support **target deconvolution** in drug discovery. Given a protein amino acid sequence and a compound SMILES string, TargetCompass predicts whether the pair interacts.
 
 ---
 
@@ -32,7 +32,7 @@ python inference/inference.py \
 
 ## Architecture
 
-PISA uses a **dual-encoder + cross-attention** architecture:
+TargetCompass uses a **dual-encoder + cross-attention** architecture:
 
 1. **Protein Encoder**: [ESM-2](https://github.com/facebookresearch/esm) (`esm2_t33_650M_UR50D`, 650M params) fine-tuned with LoRA (rank=8, alpha=32)
 2. **Compound Encoder**: [ChemBERTa](https://huggingface.co/seyonec/ChemBERTa-zinc-base-v1) (~85M params) with top layers unfrozen
@@ -45,7 +45,6 @@ PISA uses a **dual-encoder + cross-attention** architecture:
 
 ```
 ├── README.md                  ← This file
-├── PISA_CONTEXT.md            ← Detailed project reference
 ├── pyproject.toml             ← Package metadata & dependencies
 ├── requirements.txt           ← Pinned dependencies
 ├── Makefile                   ← Convenience commands
@@ -59,7 +58,7 @@ PISA uses a **dual-encoder + cross-attention** architecture:
 │   │   └── device.py          ← GPU utilities
 │   ├── train/
 │   │   ├── train_ddp.py       ← DDP training entry point
-│   │   ├── trainer.py         ← PISATrainer class
+│   │   ├── trainer.py         ← TargetCompass Trainer class
 │   │   └── dataloader.py      ← Data loading & labels
 │   └── apis/
 │       ├── pubchem.py          ← PubChem compound fetching
@@ -92,10 +91,9 @@ PISA uses a **dual-encoder + cross-attention** architecture:
 │   └── README.md
 │
 └── results/                   ← Figures & evaluation reports
-    ├── PISA_Model_Report.md
-    ├── model_evaluation_summary.csv
+    ├── test_unique.parquet    ← Test set for model analysis
+    ├── prob_pos_test.pkl      ← Model predictions
     ├── make_publication_figures.ipynb
-    └── figs/                  ← Publication figures (PNG/SVG/PDF)
 ```
 
 ---
@@ -150,28 +148,11 @@ torchrun --nproc_per_node=<N_GPUS> pisa/train/train_ddp.py \
 
 ## Data
 
-Training data is derived from **public sources** and is not redistributed here:
-
-| Source      | Type      | URL                                                            |
-| ----------- | --------- | -------------------------------------------------------------- |
-| STITCH v5.0 | Positives | http://stitch.embl.de/                                         |
-| TTD         | Positives | https://db.idrblab.net/ttd/                                    |
-| DUD-E       | Negatives | https://dude.docking.org/                                      |
-| MUV         | Negatives | https://www.tu-braunschweig.de/pharmchem/forschung/baumann/muv |
+Training data is derived from **public sources** and is not redistributed here in GitHub due to size. Data used will be available on PNNL DataHub: > **URL:** https://data.pnnl.gov (TODO: update with exact dataset URL once published)
 
 Processing scripts in `data_processing/` and `src/` handle conversion and splitting.
 
 Input format (Parquet): columns `smiles`, `sequence`, `target_type`, `data_src`.
-
----
-
-## BioSNAP Benchmark
-
-| Metric       | PISA | GATv2-TransDTI (SOTA) |
-| ------------ | ---- | --------------------- |
-| Test AUC-ROC | 0.83 | 0.919                 |
-
-See [`biosnap/README.md`](biosnap/README.md) for benchmark workflow.
 
 ---
 
