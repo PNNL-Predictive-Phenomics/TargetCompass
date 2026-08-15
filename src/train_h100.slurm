@@ -41,7 +41,7 @@ BATCH_SIZE=${BATCH_SIZE:-8}
 LR=${LR:-5.5e-5}
 EPOCHS=${EPOCHS:-10}
 MAX_SEQ_LEN=${MAX_SEQ_LEN:-1024}
-WARMUP_EPOCHS=${WARMUP_EPOCHS:-2}
+WARMUP_EPOCHS=${WARMUP_EPOCHS:-1}
 LORA_DROPOUT=${LORA_DROPOUT:-0.3}
 
 # ---------------------------------------------------------------------------

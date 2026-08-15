@@ -35,7 +35,7 @@ python inference/inference.py \
 TargetCompass uses a **dual-encoder + cross-attention** architecture:
 
 1. **Protein Encoder**: [ESM-2](https://github.com/facebookresearch/esm) (`esm2_t33_650M_UR50D`, 650M params) fine-tuned with LoRA (rank=8, alpha=32)
-2. **Compound Encoder**: [ChemBERTa](https://huggingface.co/seyonec/ChemBERTa-zinc-base-v1) (~85M params) with top layers unfrozen
+2. **Compound Encoder**: [ChemBERTa](https://huggingface.co/seyonec/ChemBERTa-zinc-base-v1) (~85M params)
 3. **Fusion**: Cross-attention via `nn.TransformerDecoder` — protein embeddings attend over compound embeddings in a shared 768-dim space
 4. **Classification Head**: MLP with sigmoid output; trained with focal loss + soft labels
 
