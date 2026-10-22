@@ -13,7 +13,7 @@ Usage:
 
     With a specific checkpoint file:
         python inference/inference.py --smiles "CCO" --sequence "MKTL..." \
-            --checkpoint weights/best_model.ckpt
+            --checkpoint weights/target-compass-hard-label.ckpt
 
 Environment:
     pip install -e .   # install pisa package from repo root
@@ -66,7 +66,7 @@ except ImportError:
 
 # ─── Default Checkpoint Path ─────────────────────────────────────────────────
 
-DEFAULT_CHECKPOINT = str(_PROJECT_ROOT / "weights" / "best_model.ckpt")
+DEFAULT_CHECKPOINT = str(_PROJECT_ROOT / "weights" / "target-compass-hard-label.ckpt")
 
 DATAHUB_URL = "https://data.pnnl.gov"  # TODO: update with exact dataset URL once published
 
@@ -287,7 +287,7 @@ Examples:
   python inference/inference.py --input inference/examples/example_batch.csv --output predictions.csv
 
   # Use a specific checkpoint file
-  python inference/inference.py --input data.csv --checkpoint weights/best_model.ckpt
+  python inference/inference.py --input data.csv --checkpoint weights/target-compass-hard-label.ckpt
         """,
     )
 
@@ -305,7 +305,7 @@ Examples:
     # Model options
     parser.add_argument(
         "--checkpoint", type=str, default=DEFAULT_CHECKPOINT,
-        help=f"Path to model checkpoint .ckpt file (default: weights/best_model.ckpt)",
+        help=f"Path to model checkpoint .ckpt file (default: weights/target-compass-hard-label.ckpt)",
     )
 
     # Inference options
@@ -332,8 +332,8 @@ Examples:
         print(f"\n✗ Checkpoint not found: {checkpoint_path}")
         print(f"\n  To download model weights:")
         print(f"    1. Visit PNNL DataHub: {DATAHUB_URL}")
-        print(f"    2. Download best_model.ckpt")
-        print(f"    3. Place in: {_PROJECT_ROOT / 'weights' / 'best_model.ckpt'}")
+        print(f"    2. Download target-compass-hard-label.ckpt")
+        print(f"    3. Place in: {_PROJECT_ROOT / 'weights' / 'target-compass-hard-label.ckpt'}")
         print(f"\n  Or specify a path directly: --checkpoint /path/to/your_model.ckpt")
         sys.exit(1)
 
