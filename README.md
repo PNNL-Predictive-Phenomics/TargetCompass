@@ -72,7 +72,6 @@ TargetCompass uses a **dual-encoder + cross-attention** architecture:
 ├── src/                       ← Training & evaluation scripts
 │   ├── eval_model.py          ← Model evaluation
 │   ├── train_h100.slurm       ← SLURM: 8×H100 DDP training
-│   ├── download_checkpoint.py ← Download weights from Zenodo
 │   ├── make_training_pairs_stitch.py
 │   ├── stitch_to_parquet.py   ← Convert STITCH data to Parquet
 │
