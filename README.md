@@ -121,7 +121,7 @@ pip install -e .
 
 Checkpoints (~3.3 GB) are hosted on **Zenodo** (not in this repo):
 
-> **URL:** https://data.pnnl.gov (TODO: update with exact dataset URL once published)
+> **DOI:** 10.5281/zenodo.23605006
 
 See [`weights/README.md`](weights/README.md) for download instructions.
 
