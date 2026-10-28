@@ -5,16 +5,16 @@ There are two versions are TargetCompass that can be downloaded - a version trai
 
 ## Download
 
-Model weights and training data are hosted on **PNNL DataHub**:
+Model weights and training data are hosted on **zenodo.org**:
 
-> **URL:** https://data.pnnl.gov (TODO: update with exact dataset URL once published)
+> **DOI:** 10.5281/zenodo.23605006
 
 Download `target-compass-hard-label.ckpt` and place it in this directory:
 
 ```bash
 # From the repository root:
 mkdir -p weights/
-# Download from PNNL DataHub and move here:
+# Download from Zenodo and move here:
 mv ~/Downloads/target-compass-hard-label.ckpt weights/
 ```
 
