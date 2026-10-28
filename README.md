@@ -13,7 +13,7 @@
 # 1. Install
 pip install -e .
 
-# 2. Download model weights from PNNL DataHub (see weights/README.md)
+# 2. Download model weights from Zenodo (see weights/README.md)
 mkdir -p weights/
 # Place best_model.ckpt in weights/
 
@@ -72,11 +72,11 @@ TargetCompass uses a **dual-encoder + cross-attention** architecture:
 ├── src/                       ← Training & evaluation scripts
 │   ├── eval_model.py          ← Model evaluation
 │   ├── train_h100.slurm       ← SLURM: 8×H100 DDP training
-│   ├── download_checkpoint.py ← Download weights from PNNL DataHub
+│   ├── download_checkpoint.py ← Download weights from Zenodo
 │   ├── make_training_pairs_stitch.py
 │   ├── stitch_to_parquet.py   ← Convert STITCH data to Parquet
 │
-├── weights/                   ← Model checkpoints (download from PNNL DataHub)
+├── weights/                   ← Model checkpoints (download from Zenodo and move here)
 │   └── README.md              ← Download instructions
 │
 ├── data_processing/           ← Data preprocessing & splitting
@@ -120,7 +120,7 @@ pip install -e .
 
 ## Model Weights
 
-Checkpoints (~3.3 GB) are hosted on **PNNL DataHub** (not in this repo):
+Checkpoints (~3.3 GB) are hosted on **Zenodo** (not in this repo):
 
 > **URL:** https://data.pnnl.gov (TODO: update with exact dataset URL once published)
 
@@ -148,7 +148,7 @@ torchrun --nproc_per_node=<N_GPUS> pisa/train/train_ddp.py \
 
 ## Data
 
-Training data is derived from **public sources** and is not redistributed here in GitHub due to size. Data used will be available on PNNL DataHub: > **URL:** https://data.pnnl.gov (TODO: update with exact dataset URL once published)
+Training data is derived from **public sources** and is not redistributed here in GitHub due to size. Data used will be available on Zenodo: > **DOI:** 10.5281/zenodo.23605006
 
 Processing scripts in `data_processing/` and `src/` handle conversion and splitting.
 
