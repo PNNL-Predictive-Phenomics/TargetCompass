@@ -7,7 +7,7 @@ There are two versions are TargetCompass that can be downloaded - a version trai
 
 Model weights and training data are hosted on **zenodo.org**:
 
-> **DOI:** 10.5281/zenodo.23605006
+> **DOI:** [10.5281/zenodo.23605006](https://doi.org/10.5281/zenodo.23605006)
 
 Download `target-compass-hard-label.ckpt` and place it in this directory:
 
